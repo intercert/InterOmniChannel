@@ -249,6 +249,14 @@ services:
       # fazia cair no default WEBJS, engine com browser que trava/corrompe a sessão
       # quando o WhatsApp Web atualiza; NOWEB é websocket direto, estável e leve).
       WHATSAPP_DEFAULT_ENGINE: ${WHATSAPP_DEFAULT_ENGINE:-NOWEB}
+      # Versão do WhatsApp Web que o WAHA anuncia. Em 1º/12/2026 o WhatsApp passou a
+      # recusar a versão embutida na imagem (405 `client_too_old`: o log do WAHA
+      # repete "Connection Failure" e a sessão nunca chega ao QR). Nesta imagem
+      # (2026.7.2, anterior à 2026.8.1) `auto-web` NÃO existe: fixe o número de
+      # `client_revision` de https://web.whatsapp.com/sw.js como `2.3000.<número>`.
+      # Vazia = o WAHA usa a embutida (o comportamento de antes).
+      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-}
+      WAHA_NOWEB_WA_VERSION_FORCE: ${WAHA_NOWEB_WA_VERSION_FORCE:-false}
       WAHA_DASHBOARD_ENABLED: "false"    # nunca expor o dashboard num template público
       # Sem isto o container volta e as sessões ficam STOPPED: o número continua
       # pareado em /app/.sessions, mas nada entra nem sai até alguém clicar
