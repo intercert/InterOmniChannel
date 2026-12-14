@@ -31,7 +31,7 @@
  * `tests/unit/rodape-ocupado-durante-a-chamada.test.tsx`, e a prova visual fica
  * com quem mantém.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -51,7 +51,19 @@ const PECAS = [
   // peça mais ALTA do rodapé — sem ela declarada, o fim de toda lista ficava por
   // baixo das abas, que é o mesmo defeito da #1305 numa peça nova.
   "components/shell/BarraInferior.tsx",
+  // O botão do Assistente do CRM fica no canto de baixo de toda tela de `/app`.
+  // Fora daqui ele cobria o "Responder" do Inbox em 768px, o "Excluir nó" do
+  // editor no celular e era coberto pelo aviso de proposta (prova do #6111).
+  "components/assistente-gerencial/AssistenteFlutuante.tsx",
 ] as const;
+
+/**
+ * Peças deste fork (o ramal do webphone). Elas REGISTRAM o que ocupam, como as de cima, mas o painel
+ * ainda se posiciona com `fixed bottom-4` por conta própria — a régua "nada de `bottom-4` junto de
+ * `fixed`" vale só para `PECAS`. Entrar aqui NÃO dispensa declarar o dono nem se registrar. Sair
+ * desta lista é migrar o painel para a posição derivada do contrato.
+ */
+const PECAS_DO_FORK = ["components/webphone/WebphoneDock.tsx"] as const;
 
 /** O arquivo sem comentários: o que o código diz, não o que o comentário conta. */
 function codigo(rel: string): string {
@@ -106,6 +118,27 @@ describe("o contrato tem as três partes", () => {
 });
 
 describe("cada peça declara o que ocupa, no arquivo que a desenha", () => {
+  it("toda peça registrada no produto está na lista — tirar uma de PECAS reprova", () => {
+    const registradas = ["components", "app"]
+      .flatMap((pasta) =>
+        readdirSync(resolve(RAIZ, pasta), { recursive: true, encoding: "utf8" }).map((rel) => `${pasta}/${rel}`),
+      )
+      .filter((rel) => /\.tsx?$/.test(rel) && !/\.test\.tsx?$/.test(rel))
+      .filter((rel) => /usePecaDoRodape\(/.test(codigo(rel)))
+      .sort();
+    expect(registradas).toEqual([...PECAS, ...PECAS_DO_FORK].sort());
+  });
+
+  it.each(PECAS_DO_FORK)("%s (peça do fork)", (peca) => {
+    expect(existsSync(resolve(RAIZ, peca)), `${peca} não existe`).toBe(true);
+    const fonte = codigo(peca);
+    const proprio = peca.replace(/[/.]/g, (caractere) => `\\${caractere}`);
+    expect(fonte, "a peça não declara o próprio arquivo como dono").toMatch(
+      new RegExp(`dono: "${proprio}"`),
+    );
+    expect(fonte).toMatch(/usePecaDoRodape\(/);
+  });
+
   it.each(PECAS)("%s", (peca) => {
     expect(existsSync(resolve(RAIZ, peca)), `${peca} não existe`).toBe(true);
     const fonte = codigo(peca);

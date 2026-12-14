@@ -8,6 +8,7 @@ import type { NextRequest } from "next/server";
 
 import { ok, fail, noContent } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { requireRole } from "@/lib/auth/require-role";
 import {
   MENSAGEM_CAMPO_DE_DATA_DO_CONTATO,
@@ -19,6 +20,7 @@ import {
   lerEtapasDasAcoes,
   mensagemDaEtapaDePerdaSemMotivo,
 } from "@/lib/automation/motivo-da-perda-na-acao";
+import { configDaEstadia, GATILHO_DA_ESTADIA, MENSAGEM_DA_CONFIG_DA_ESTADIA } from "@/lib/hotelaria/gatilhos";
 import { autoriaDaMudanca } from "@/lib/operacao/autoria";
 import type { Conditions } from "@/lib/automation/conditions";
 import { updateAutomationRuleSchema } from "@/lib/schemas";
@@ -31,6 +33,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptRuleActionSecrets } from "@/lib/webhooks/secrets";
+import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -143,6 +146,18 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx): Promise<Response> 
     return fail("invalid_request", t(MENSAGEM_DO_CAMPO_ALTERADO_FORA_DO_GATILHO), 400, { requestId });
   }
 
+  // A data da estadia (Hotelaria) no PATCH parcial: o schema só confere a
+  // configuração quando o gatilho vem no corpo. Só `trigger_config` (ou religar
+  // uma regra torta) seria gravado e o cron a pularia calado (`config_invalida`).
+  // Confere o par MESCLADO com a regra gravada, pelo mesmo leitor do cron.
+  if (
+    (parsed.data.trigger_config !== undefined || parsed.data.is_active === true) &&
+    (parsed.data.trigger_event ?? gravada.trigger_event) === GATILHO_DA_ESTADIA &&
+    !configDaEstadia(parsed.data.trigger_config ?? (existing as { trigger_config: unknown }).trigger_config)
+  ) {
+    return fail("invalid_request", t(MENSAGEM_DA_CONFIG_DA_ESTADIA), 422, { requestId });
+  }
+
   // Gatilho por data num campo do contato (#2791) nunca dispara: a regra que
   // chega assim — pela API, ou antiga sendo regravada ou religada — é recusada.
   // Desligar e renomear não passam por aqui.
@@ -209,18 +224,26 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx): Promise<Response> 
   return ok(updated, { requestId });
 }
 
-export async function DELETE(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
+export async function DELETE(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
 
   const requestId = randomUUID();
   const { id } = await ctx.params;
-  const authz = await requireRole("manager", { requestId, resource: "automation_rules" });
+  const authz = await resolveAuthDual(req, {
+    requestId,
+    resource: "automation_rules",
+    role: "manager",
+    scope: "config:write",
+    tokenRole: "admin",
+  });
   if (!authz.ok) return authz.response;
-  const t = (texto: string) => traduzir(texto, authz.user.idioma);
-  const { user, org: activeOrg } = authz;
+  const teto = await tetoDeEscritaDoToken(authz, "automation_rules_item", requestId);
+  if (teto) return teto;
+  const t = (texto: string) => traduzir(texto, authz.idioma ?? IDIOMA_PADRAO);
+  const activeOrg = { orgId: authz.organizationId };
 
-  const supabase = await createClient();
+  const supabase = authz.supabase;
   const { data: existing, error: fetchErr } = await supabase
     .from("automation_rules")
     .select("id")
@@ -230,12 +253,19 @@ export async function DELETE(_req: NextRequest, ctx: RouteCtx): Promise<Response
   if (fetchErr) return fail("internal_error", fetchErr.message, 500, { requestId });
   if (!existing) return fail("not_found", t("Regra não encontrada."), 404, { requestId });
 
-  const { error: delErr } = await supabase.from("automation_rules").delete().eq("id", id);
+  // A organização entra também no delete: no ramo do token o cliente é o admin
+  // (sem RLS), e o id da URL não basta para dizer que a regra é desta organização.
+  const { error: delErr } = await supabase
+    .from("automation_rules")
+    .delete()
+    .eq("id", id)
+    .eq("organization_id", activeOrg.orgId);
   if (delErr) return fail("internal_error", delErr.message, 500, { requestId });
 
   void audit({
     action: "automation.rule_deleted",
-    actorUserId: user.id,
+    actorUserId: authz.actor.type === "user" ? authz.actor.id : null,
+    actorApiTokenId: authz.apiTokenId ?? null,
     organizationId: activeOrg.orgId,
     resourceType: "automation_rule",
     resourceId: id,

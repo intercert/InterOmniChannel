@@ -20,7 +20,7 @@ export default defineConfig([
   // sob lint; somente estes dois tipos de artefato gerado ficam de fora.
   // `rascunhos/` é papel de trabalho do fork (propostas, scripts de uma vez, imagens), nunca código do
   // produto: o `gerar.js` de lá usa `require()` e reprovava o lint do CI inteiro.
-  globalIgnores([".next/", "node_modules/", "dist/", "supabase/", "next-env.d.ts", ".claude/worktrees/", ".superpowers/**/bundles/", ".superpowers/**/playwright-browsers/", "rascunhos/"]),
+  globalIgnores([".next/", "node_modules/", "dist/", "supabase/", "next-env.d.ts", ".claude/worktrees/", ".superpowers/**/bundles/", ".superpowers/**/playwright-browsers/", "public/vendor/", "rascunhos/"]),
   nextPlugin.configs["core-web-vitals"],
   reactHooks.configs.flat.recommended,
   ...tseslint.configs.recommended,

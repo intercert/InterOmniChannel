@@ -18,7 +18,7 @@ import {
   type ProviderDeMensagem,
 } from "@/lib/channels/capabilities";
 
-const PROVIDERS = ["waha", "meta_cloud", "zernio", "zernio_social", "datafy", "telegram", "web", "chat_externo"] as const satisfies readonly ProviderDeMensagem[];
+const PROVIDERS = ["waha", "meta_cloud", "zernio", "zernio_social", "datafy", "telegram", "webchat", "web", "chat_externo"] as const satisfies readonly ProviderDeMensagem[];
 
 /**
  * Esquecer um provider aqui passa a ser erro de COMPILAÇÃO.
@@ -44,8 +44,11 @@ const CAPABILITIES = [
   "podeReagir",
   "transmissao",
   "phonebook",
+  "whatsappLabels",
   "statusUpdates",
   "reportaConversao",
+  "marcaLidasPorMensagem",
+  "confirmaAckPorMensagem",
 ] as const;
 
 describe("matriz capability × provider é exaustiva", () => {
