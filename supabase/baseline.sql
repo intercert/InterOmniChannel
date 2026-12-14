@@ -97108,7 +97108,7 @@ drop policy if exists user_webphone_ramais_select on public.user_webphone_ramais
 create policy user_webphone_ramais_select on public.user_webphone_ramais
   for select using (
     organization_id in (select public.fn_user_org_ids())
-    and (user_id = auth.uid() or public.fn_role_at_least(organization_id, 'admin'))
+    and (user_id = (select auth.uid()) or public.fn_role_at_least(organization_id, 'admin'))
   );
 
 drop policy if exists user_webphone_ramais_admin_write on public.user_webphone_ramais;
