@@ -65,6 +65,16 @@ const DIR_MIGRATIONS = path.join(process.cwd(), "supabase", "migrations");
  * dado existente faz o `update.sh` de um clone quebrar no meio.
  */
 const REMOCOES_DELIBERADAS: Record<string, { valores: string[]; porque: string }> = {
+  "20261124190725_9471_canal_chat_no_site.sql::conversations_channel_check": {
+    valores: ["web"],
+    porque:
+      "NÃO é remoção de propósito: é o ENCONTRO de duas cadeias. A 8804 e a 9109 (canais `web` e `chat_externo`, só deste fork) acrescentaram os valores; a migration do upstream reconstruiu a constraint a partir do estado que ENXERGAVA, sem eles. Nenhum lado errou: no upstream sozinho ela não remove nada. A forward-fix é a 9718 (`canais_web_e_chat_externo_convivem_com_webchat_e_tiktok`), que reafirma a UNIÃO — o estado FINAL da cadeia tem os valores de volta, então nenhum clone fica sem eles. Mesma forma da 9342→9110 abaixo.",
+  },
+  "20261129170142_9520_canal_tiktok.sql::conversations_channel_check": {
+    valores: ["web"],
+    porque:
+      "NÃO é remoção de propósito: é o ENCONTRO de duas cadeias. A 8804 e a 9109 (canais `web` e `chat_externo`, só deste fork) acrescentaram os valores; a migration do upstream reconstruiu a constraint a partir do estado que ENXERGAVA, sem eles. Nenhum lado errou: no upstream sozinho ela não remove nada. A forward-fix é a 9718 (`canais_web_e_chat_externo_convivem_com_webchat_e_tiktok`), que reafirma a UNIÃO — o estado FINAL da cadeia tem os valores de volta, então nenhum clone fica sem eles. Mesma forma da 9342→9110 abaixo.",
+  },
   "20261111162814_9342_canal_do_bot_do_telegram.sql::conversations_channel_check": {
     valores: ["web"],
     porque:

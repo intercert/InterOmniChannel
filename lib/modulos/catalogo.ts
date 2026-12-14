@@ -48,6 +48,16 @@ export const CATALOGO_DE_MODULOS: readonly ModuloCatalogo[] = [
       "avisado. Cada empresa escolhe os prazos da oferta antes de ligar.",
   },
   {
+    // Doc 212 (A/A): o detalhe de serviço nasce só aqui; o preço segue no item
+    // do catálogo, como em todo produto.
+    slug: "catalogo_servicos",
+    nome: "Catálogo de serviços",
+    descricao:
+      "Itens do catálogo que são serviço: hora marcada, projeto ou plano recorrente, com " +
+      "variações, prazo e sinal. O agente passa a responder 'a partir de', sinal e prazo. " +
+      "O preço continua o do item do catálogo.",
+  },
+  {
     // #3611: volta ao catálogo junto com a tela de gestão (#3636) — antes dela,
     // instalar daria uma tabela que ninguém conseguia abrir.
     slug: "ouvidoria",
@@ -67,6 +77,21 @@ export const CATALOGO_DE_MODULOS: readonly ModuloCatalogo[] = [
       "Liga a agenda ao sistema de clínicas Amigo: pacientes, convênios, vagas e consultas vêm de lá, " +
       "e a IA marca, remarca e cancela pelo Amigo. Cada empresa cadastra o próprio token. " +
       "Contribuição de @jadsonlsouza, PR #4227.",
+  },
+  {
+    // Migration 9636: desligado de fábrica e, depois de instalado, ainda
+    // desligado por empresa (`settings.hotelaria.ativa`).
+    slug: "hotelaria",
+    nome: "Hotelaria (hotéis, resorts e pousadas)",
+    descricao:
+      "Reservas de qualquer sistema de hotel (PMS) chegam por webhook ou API, com tradutor de campos " +
+      "na tela: o hóspede vira contato, a reserva entra no funil e a jornada de mensagens anda pelas " +
+      "automações. Sem instalar, não existe tabela, tela, rota, ferramenta da IA nem robô de hotelaria.",
+  },
+  {
+    slug: "studio",
+    nome: "Assistente do CRM",
+    descricao: "Permite que cada empresa habilite a IA nos editores de follow-up e automação.",
   },
 ];
 
