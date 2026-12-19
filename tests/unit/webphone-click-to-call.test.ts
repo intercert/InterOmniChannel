@@ -146,6 +146,35 @@ describe("ClickToCall — acompanhar e fechar", () => {
     c.parar();
   });
 
+  it("o cliente desliga e a central apaga a ligação: o CRM fecha em segundos, como atendida, sem esperar os 90 s", async () => {
+    // Viva por três consultas (atendida) e depois "não conheço": é o que a central faz
+    // depois que quem estava do outro lado desligou.
+    let n = 0;
+    const atendida: SituacaoDaLigacao = { ...sem, estado: "em_andamento", atendida: true, atendida_em: "2026-11-04T13:00:02.000Z" };
+    const { c, deps } = montar({ consultar: async () => (++n <= 3 ? atendida : sem) });
+    c.discar("21999998888");
+    await passar(3000);
+    expect(c.instantaneo().chamada).toMatchObject({ estado: "em_andamento" });
+    await passar(3000);
+    // Ainda não: uma resposta "não conheço" isolada pode ser soluço da central.
+    expect(c.instantaneo().chamada).not.toBeNull();
+    await passar(3000);
+    expect(c.instantaneo().chamada).toBeNull();
+    expect(c.instantaneo().fechamento).toMatchObject({ atendida: true, erro: null });
+    expect((deps.aoEncerrar.mock.calls[0]?.[0] as { motivo: string }).motivo).toBe("user_ended");
+    c.parar();
+  });
+
+  it("um \"não conheço\" isolado no meio da conversa não derruba a ligação", async () => {
+    let n = 0;
+    const atendida: SituacaoDaLigacao = { ...sem, estado: "em_andamento", atendida: true, atendida_em: "2026-11-04T13:00:02.000Z" };
+    const { c } = montar({ consultar: async () => (++n === 3 ? sem : atendida) });
+    c.discar("21999998888");
+    await passar(8000);
+    expect(c.instantaneo().chamada).toMatchObject({ estado: "em_andamento" });
+    c.parar();
+  });
+
   it("consultas que falham em sequência encerram a ligação com falha; uma falha só, não", async () => {
     let n = 0;
     const uma = montar({

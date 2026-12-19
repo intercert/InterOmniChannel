@@ -113,6 +113,9 @@ const linhaDaLigacaoSchema = z
   })
   .passthrough();
 
+/** Status que a central usa para uma ligação que já acabou (comparados em maiúsculas). */
+const STATUS_DE_FIM = new Set(["HANGUP", "ENDED", "COMPLETED", "FINISHED", "DISCONNECTED", "TERMINATED"]);
+
 /**
  * Traduz a linha que a central devolve. `DIALING` é a ligação tocando;
  * `ONCALL`/`ANSWERED` com `active` é a conversa; `active: false` é o fim. Sem
@@ -132,7 +135,12 @@ export function situacaoDaLigacao(linha: unknown): SituacaoDaLigacao {
     encerrada_em: l.datetime_end ?? null,
     falou_s: Math.max(0, l.talk_time ?? 0),
   };
-  if (l.active === false) return { ...base, estado: "encerrada" };
+  // O FIM tem três sinais, e qualquer um basta: `active: false` (o que a central
+  // documenta), o horário de término preenchido e um status de término. Esperar só
+  // pelo primeiro deixava a tela "em ligação" depois de o cliente desligar, sempre
+  // que a central devolvia a linha com o término gravado e `active` ainda verdadeiro
+  // (ou ausente). Uma ligação com horário de término já acabou, por definição.
+  if (l.active === false || Boolean(l.datetime_end) || STATUS_DE_FIM.has(status)) return { ...base, estado: "encerrada" };
   if (atendida) return { ...base, estado: "em_andamento" };
   if (status === "DIALING") return { ...base, estado: "chamando" };
   return sem;
