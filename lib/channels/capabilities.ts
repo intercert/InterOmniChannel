@@ -325,9 +325,8 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     canManageTemplates: false,
     banRisk: false,
     minIntervalMs: null,
-    // O adapter não envia áudio (o Chat/InterSuite só mostra texto e anexos de imagem ou documento): sem nota de voz,
-    // a IA responde por texto em vez de gerar um áudio que seria descartado.
-    voiceNote: "none",
+    // O Chat toca áudio anexado: a nota de voz vai como ogg/opus, o mesmo arquivo que o gravador do Inbox produz.
+    voiceNote: "opus-only",
     groups: "none",
     costPerMessage: false,
     alteraMensagemEnviada: false,

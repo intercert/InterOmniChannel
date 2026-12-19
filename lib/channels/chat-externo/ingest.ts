@@ -462,7 +462,7 @@ async function acordarOSistema(
 
 type LinhaDaMensagem = {
   externalId: string | null;
-  tipo: "text" | "image" | "document";
+  tipo: "text" | "image" | "document" | "audio";
   corpo: string;
   anexo: AnexoDoChat | null;
 };

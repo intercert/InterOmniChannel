@@ -41,7 +41,7 @@ const TAMANHO_MAXIMO_DO_ID_DE_MENSAGEM = 128;
  * de verdade é o do arquivo, que o download confere.
  */
 export interface AnexoDoChat {
-  kind: "image" | "document";
+  kind: "image" | "document" | "audio";
   url: string;
   mime: string | null;
   size: number | null;
@@ -171,7 +171,7 @@ function lerAnexos(valor: unknown): AnexoDoChat[] {
     const tamanho = typeof a.size === "number" && Number.isFinite(a.size) && a.size >= 0 ? Math.floor(a.size) : null;
     const ehImagem = a.kind === "image" || (mime?.startsWith("image/") ?? false);
     itens.push({
-      kind: ehImagem ? "image" : "document",
+      kind: ehImagem ? "image" : a.kind === "audio" || mime?.startsWith("audio/") ? "audio" : "document",
       url,
       mime,
       size: tamanho,

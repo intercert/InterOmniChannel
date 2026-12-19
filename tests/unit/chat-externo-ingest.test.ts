@@ -447,6 +447,15 @@ describe("message com anexos", () => {
   const pedidosDeMidia = (rpcs: Array<{ nome: string; args: Record<string, unknown> }>) =>
     rpcs.filter((x) => x.nome === "emit_event" && x.args.p_event_type === "media.persist_requested");
 
+  it("o áudio gravado pelo cliente entra como mensagem de ÁUDIO e pede a persistência", async () => {
+    const { admin, t, rpcs } = bancoEmMemoria();
+    const audio = { kind: "audio", url: URL_1, mime: "audio/webm", size: 10, name: "audio.webm" };
+    await ingerirEventoDoChat(admin, { ...entrada, evento: msg({ text: "", attachments: [audio] }) });
+
+    expect(t.messages[0]).toMatchObject({ type: "audio", media_url: URL_1, media_mime: "audio/webm" });
+    expect(pedidosDeMidia(rpcs)).toHaveLength(1);
+  });
+
   it("só a foto (texto vazio): UMA linha de imagem com a URL de download, o nome e o pedido de persistência", async () => {
     const { admin, t, rpcs } = bancoEmMemoria();
     const r = await ingerirEventoDoChat(admin, { ...entrada, evento: msg({ text: "", attachments: [FOTO] }) });
