@@ -47,6 +47,7 @@ import {
 } from "@/lib/channels";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { canalDesativado } from "@/lib/channels/desativado";
+import { CHANNEL_PROVIDER_CHAT_EXTERNO } from "@/lib/channels/capabilities";
 import { nomeParaOCliente } from "@/lib/channels/nome-do-autor";
 import { botoesDaDefinicao } from "@/lib/channels/botoes-da-definicao";
 import { conferirDefinicao } from "@/lib/channels/conferir-definicao";
@@ -320,7 +321,11 @@ export function identidadeDaMensagemParaCanal(
  */
 async function nomeDoAutorParaCanal(
   ctx: Pick<HandlerCtx, "actor" | "onBehalfOf" | "organization_id">,
+  provider: string,
 ): Promise<string | null> {
+  // Só o chat externo mostra o atendente ao cliente: nos demais canais a leitura
+  // seria trabalho jogado fora no caminho da resposta (e a assinatura tem a sua).
+  if (provider !== CHANNEL_PROVIDER_CHAT_EXTERNO) return null;
   if (ctx.actor.type !== "user" || ctx.onBehalfOf?.userName) return null;
   try {
     const nomes = await nomesDosAtendentes(ctx.organization_id, [ctx.actor.id]);
@@ -1819,7 +1824,7 @@ export async function sendMessageHandler(
       // Quem digitou, para o canal que mostra o atendente ao cliente. Template e
       // cartão de contato não levam autor: não pagam a leitura.
       const nomeDeQuemDigitou =
-        input.type === "template" || input.type === "contact" ? null : await nomeDoAutorParaCanal(ctx);
+        input.type === "template" || input.type === "contact" ? null : await nomeDoAutorParaCanal(ctx, c.channel_sessions?.provider ?? DEFAULT_CHANNEL_PROVIDER);
       if (input.type === "template") {
         // Template é caminho próprio: não passa pelo `adapter.send` (que fala em
         // texto/mídia) porque o payload da plataforma é outro — e porque o envio
