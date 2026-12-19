@@ -47,6 +47,8 @@ import {
 } from "@/lib/channels";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { canalDesativado } from "@/lib/channels/desativado";
+import { CHANNEL_PROVIDER_CHAT_EXTERNO } from "@/lib/channels/capabilities";
+import { nomeParaOCliente } from "@/lib/channels/nome-do-autor";
 import { botoesDaDefinicao } from "@/lib/channels/botoes-da-definicao";
 import { conferirDefinicao } from "@/lib/channels/conferir-definicao";
 import { publicarSaida } from "@/lib/channels/webchat/saidas-ao-vivo";
@@ -286,6 +288,8 @@ export function identidadeDaMensagemParaCanal(
   conversationId: string,
   messageId: string,
   ctx: Pick<HandlerCtx, "actor" | "onBehalfOf">,
+  /** O nome de quem digitou, já resolvido por `nomeDoAutorParaCanal` (pessoa logada). */
+  nomeDeQuemDigitou: string | null = null,
 ): {
   conversationId: string;
   messageId: string;
@@ -296,8 +300,43 @@ export function identidadeDaMensagemParaCanal(
     conversationId,
     messageId,
     authorKind: origemDaMensagem(ctx.actor) === "ai" ? "ai" : "agent",
-    authorName: ctx.onBehalfOf?.userName ?? null,
+    // O nome informado por quem envia "em nome de" alguém vale primeiro; sem ele,
+    // o de quem está logado. Os dois saem como o cliente os vê: primeiro e segundo
+    // nome (`nomeParaOCliente`), e `null` quando o cadastro não tem nome utilizável.
+    authorName: nomeParaOCliente(ctx.onBehalfOf?.userName) ?? nomeDeQuemDigitou,
   };
+}
+
+/**
+ * O nome de quem está digitando na Fila, para o canal que mostra o atendente.
+ *
+ * `ctx.onBehalfOf` só existe quando um TOKEN envia "em nome de" alguém. Quem digita
+ * no CRM já É a pessoa (`actor.type === "user"`), sem `onBehalfOf` — e antes desta
+ * leitura o autor saía `null`: o cliente do chat externo via "Atendente" mesmo com
+ * alguém com nome e sobrenome atendendo.
+ *
+ * O nome é cortesia, nunca condição de envio: falha de leitura, cadastro sem nome ou
+ * só com login viram `null` (o Chat mostra "Atendente"), e a mensagem sai do mesmo
+ * jeito. A IA e a automação não têm nome de atendente e nem consultam o banco.
+ */
+async function nomeDoAutorParaCanal(
+  ctx: Pick<HandlerCtx, "actor" | "onBehalfOf" | "organization_id">,
+  provider: string,
+): Promise<string | null> {
+  // Só o chat externo mostra o atendente ao cliente: nos demais canais a leitura
+  // seria trabalho jogado fora no caminho da resposta (e a assinatura tem a sua).
+  if (provider !== CHANNEL_PROVIDER_CHAT_EXTERNO) return null;
+  if (ctx.actor.type !== "user" || ctx.onBehalfOf?.userName) return null;
+  try {
+    const nomes = await nomesDosAtendentes(ctx.organization_id, [ctx.actor.id]);
+    return nomeParaOCliente(nomes.get(ctx.actor.id));
+  } catch (err) {
+    logger.warn("[messages] nome do atendente não lido: a mensagem sai sem nome", {
+      organizationId: ctx.organization_id,
+      erro: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 const MSG_COLS =
@@ -1782,6 +1821,10 @@ export async function sendMessageHandler(
               envioId: message.id,
             });
       const lidas = readExternalIds !== undefined ? { readExternalIds } : {};
+      // Quem digitou, para o canal que mostra o atendente ao cliente. Template e
+      // cartão de contato não levam autor: não pagam a leitura.
+      const nomeDeQuemDigitou =
+        input.type === "template" || input.type === "contact" ? null : await nomeDoAutorParaCanal(ctx, c.channel_sessions?.provider ?? DEFAULT_CHANNEL_PROVIDER);
       if (input.type === "template") {
         // Template é caminho próprio: não passa pelo `adapter.send` (que fala em
         // texto/mídia) porque o payload da plataforma é outro — e porque o envio
@@ -1871,7 +1914,7 @@ export async function sendMessageHandler(
           // O id que a PLATAFORMA conhece, lido da linha citada agora — não uma
           // cópia guardada no envio, que poderia divergir da linha.
           replyToExternalId: citada?.external_id ?? null,
-          ...identidadeDaMensagemParaCanal(c.id, message.id, ctx),
+          ...identidadeDaMensagemParaCanal(c.id, message.id, ctx, nomeDeQuemDigitou),
           ...lidas,
         }));
       } else if (input.media_url) {
@@ -1943,7 +1986,7 @@ export async function sendMessageHandler(
             caption: corpoDoCanal(input.body ?? null),
           },
           replyToExternalId: citada?.external_id ?? null,
-          ...identidadeDaMensagemParaCanal(c.id, message.id, ctx),
+          ...identidadeDaMensagemParaCanal(c.id, message.id, ctx, nomeDeQuemDigitou),
           ...lidas,
         }));
       } else if (input.type === "contact") {
@@ -1987,7 +2030,7 @@ export async function sendMessageHandler(
           kind: input.type,
           body: corpoDoCanal(input.body ?? "") ?? "",
           replyToExternalId: citada?.external_id ?? null,
-          ...identidadeDaMensagemParaCanal(c.id, message.id, ctx),
+          ...identidadeDaMensagemParaCanal(c.id, message.id, ctx, nomeDeQuemDigitou),
           ...(jidsMencionados.length > 0 ? { mentions: jidsMencionados } : {}),
           ...lidas,
         }));

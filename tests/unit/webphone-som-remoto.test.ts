@@ -94,3 +94,41 @@ describe("garantirSomRemoto", () => {
     await Promise.resolve();
   });
 });
+
+describe("linhaMorreu — o outro lado desligou e a central não avisou", () => {
+  type ComVigia = { linhaMorreu(pacotes: number, agora: number): boolean; estado: { chamada: { emEspera: boolean } | null } };
+  const novo = () => {
+    const w = new Webphone({} as never, elemento() as unknown as HTMLAudioElement) as unknown as ComVigia;
+    w.estado = { ...w.estado, chamada: { emEspera: false } };
+    return w;
+  };
+  const VINTE_S = 20_000;
+
+  it("pacote parado por 20 s numa conversa que já teve áudio: a linha morreu", () => {
+    const w = novo();
+    expect(w.linhaMorreu(500, 0)).toBe(false);
+    expect(w.linhaMorreu(500, VINTE_S - 1)).toBe(false);
+    expect(w.linhaMorreu(500, VINTE_S)).toBe(true);
+  });
+
+  it("o contador que anda zera a espera", () => {
+    const w = novo();
+    w.linhaMorreu(500, 0);
+    expect(w.linhaMorreu(520, 15_000)).toBe(false);
+    expect(w.linhaMorreu(520, 15_000 + VINTE_S - 1)).toBe(false);
+    expect(w.linhaMorreu(520, 15_000 + VINTE_S)).toBe(true);
+  });
+
+  it("sem nenhum pacote nunca chegou áudio: é problema de caminho, não fim de ligação", () => {
+    const w = novo();
+    expect(w.linhaMorreu(0, 0)).toBe(false);
+    expect(w.linhaMorreu(0, 10 * VINTE_S)).toBe(false);
+  });
+
+  it("em espera nossa o outro lado pode calar: não encerra", () => {
+    const w = novo();
+    w.linhaMorreu(500, 0);
+    w.estado = { ...w.estado, chamada: { emEspera: true } };
+    expect(w.linhaMorreu(500, 10 * VINTE_S)).toBe(false);
+  });
+});

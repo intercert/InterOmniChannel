@@ -22659,6 +22659,7 @@ export const DICIONARIO: Traducoes = {
   "Teclado": { es: "Teclado" },
   "Número para ligar": { es: "Número a llamar" },
   "Abrir o telefone": { es: "Abrir el teléfono" },
+  "Segure e arraste para mover": { es: "Mantén pulsado y arrastra para mover" },
   "Desligar chamada": { es: "Colgar" },
   "Ligar agora": { es: "Llamar ahora" },
   "wss://central.example.com:8089/ws": { es: "wss://central.example.com:8089/ws" },

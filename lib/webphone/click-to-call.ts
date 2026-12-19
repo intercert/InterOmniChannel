@@ -38,6 +38,11 @@ export interface OpcoesDoClickToCall {
   semNoticiaMs?: number;
   /** Quantas consultas seguidas podem falhar antes de dar a ligação por perdida. */
   falhasSeguidas?: number;
+  /**
+   * Quantas consultas seguidas a central pode responder "não conheço" a uma ligação
+   * que ela já tinha mostrado viva, antes de o CRM concluir que ela acabou.
+   */
+  sumidasSeguidas?: number;
 }
 
 type Ouvinte = () => void;
@@ -52,10 +57,15 @@ export class ClickToCall implements Telefone {
   private iniciadaEm = 0;
   private desligueiEu = false;
   private falhas = 0;
+  /** A central já mostrou esta ligação tocando ou em conversa (então "não conheço" depois disso é fim). */
+  private vistaViva = false;
+  private atendidaEmVista: string | null = null;
+  private sumidas = 0;
   private registroDaLigacao: Promise<unknown> | null = null;
   private readonly intervaloMs: number;
   private readonly semNoticiaMs: number;
   private readonly maximoDeFalhas: number;
+  private readonly maximoDeSumidas: number;
   private estado: InstantaneoDoWebphone = { registro: "registrado", chamada: null, fechamento: null, microfoneNegado: false };
 
   constructor(
@@ -65,6 +75,7 @@ export class ClickToCall implements Telefone {
     this.intervaloMs = opcoes.intervaloMs ?? 3000;
     this.semNoticiaMs = opcoes.semNoticiaMs ?? 90_000;
     this.maximoDeFalhas = opcoes.falhasSeguidas ?? 5;
+    this.maximoDeSumidas = opcoes.sumidasSeguidas ?? 4;
   }
 
   subscribe = (ouvinte: Ouvinte): (() => void) => {
@@ -100,6 +111,9 @@ export class ClickToCall implements Telefone {
     this.iniciadaEm = Date.now();
     this.desligueiEu = false;
     this.falhas = 0;
+    this.vistaViva = false;
+    this.atendidaEmVista = null;
+    this.sumidas = 0;
     this.atualizar({
       fechamento: null,
       chamada: {
@@ -190,9 +204,12 @@ export class ClickToCall implements Telefone {
       const s = await this.deps.consultar(crmId);
       if (this.crmId !== crmId) return;
       this.falhas = 0;
+      if (s.estado === "chamando" || s.estado === "em_andamento") this.vistaViva = true;
+      if (s.estado !== "desconhecida") this.sumidas = 0;
       if (s.estado === "encerrada") {
         this.finalizar(s, { motivo: s.atendida ? "user_ended" : this.desligueiEu ? "cancelled" : "timeout", registrar: true });
       } else if (s.estado === "em_andamento") {
+        if (s.atendida_em) this.atendidaEmVista = s.atendida_em;
         const quando = s.atendida_em ? Date.parse(s.atendida_em) : NaN;
         const atual = this.estado.chamada;
         if (atual && atual.estado !== "em_andamento") {
@@ -200,6 +217,15 @@ export class ClickToCall implements Telefone {
             chamada: { ...atual, estado: "em_andamento", atendidaEm: Number.isFinite(quando) ? quando : Date.now() },
           });
         }
+      } else if (s.estado === "desconhecida" && this.vistaViva && ++this.sumidas >= this.maximoDeSumidas) {
+        // A central mostrava a ligação viva e agora não a conhece: ela apagou a linha
+        // depois de a ligação acabar (quem estava do outro lado desligou). Esperar os
+        // 90 s de `semNoticiaMs` deixava a tela em ligação por minutos depois do fim.
+        const atendida = this.atendidaEmVista !== null;
+        this.finalizar(
+          { estado: "encerrada", atendida, atendida_em: this.atendidaEmVista, encerrada_em: null, falou_s: 0 },
+          { motivo: atendida ? "user_ended" : this.desligueiEu ? "cancelled" : "timeout", registrar: true },
+        );
       } else if (s.estado === "desconhecida" && Date.now() - this.iniciadaEm > this.semNoticiaMs) {
         this.finalizar(s, { motivo: "failed", erro: "A central não confirmou a ligação.", registrar: true });
       }

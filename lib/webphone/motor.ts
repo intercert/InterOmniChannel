@@ -158,6 +158,13 @@ type Ouvinte = () => void;
 
 const PERMISSOES_DE_AUDIO = { audio: true, video: false } as const;
 const INTERVALO_DA_QUALIDADE_MS = 4000;
+/**
+ * Quanto tempo sem NENHUM pacote de áudio novo, numa conversa que já teve áudio, para
+ * o CRM concluir que o outro lado desligou e a central não avisou (BYE perdido, ramal
+ * que só derruba o áudio). A voz da central chega em pacotes contínuos de 20 ms;
+ * 20 s de silêncio total de pacotes não é pausa — é ligação morta.
+ */
+export const SEM_AUDIO_PARA_ENCERRAR_MS = 20_000;
 
 export class Webphone implements Telefone {
   readonly capacidades: CapacidadesDoTelefone = { controlesDeAudio: true, atendePeloCrm: true };
@@ -173,6 +180,8 @@ export class Webphone implements Telefone {
   private numeroPedido: string | null = null;
   /** Nome do erro do último `play()` recusado — só diagnóstico, aparece em "Detalhes do áudio". */
   private erroAoTocar: string | null = null;
+  /** O contador de pacotes recebidos na última medida e desde quando ele não anda. */
+  private ultimoContador: { pacotes: number; desde: number } | null = null;
   private estado: InstantaneoDoWebphone = { registro: "conectando", chamada: null, fechamento: null, microfoneNegado: false };
 
   constructor(
@@ -508,6 +517,7 @@ export class Webphone implements Telefone {
 
   private iniciarMedicao(sessao: RTCSession): void {
     this.pararMedicao();
+    this.ultimoContador = null;
     this.relogioDaQualidade = setInterval(() => {
       const conexao = sessao.connection as unknown as RTCPeerConnection | undefined;
       if (!conexao || typeof conexao.getStats !== "function") return;
@@ -593,6 +603,11 @@ export class Webphone implements Telefone {
           const trilhaQueChega = conexaoViva?.getReceivers().find((r) => r.track.kind === "audio")?.track;
           // O elemento pode não ter sido ligado (evento perdido) ou ter ficado parado: corrige a cada medida.
           this.garantirSomRemoto(conexaoViva);
+          // O outro lado desligou e a central não avisou: o áudio simplesmente para de chegar.
+          if (sessao === this.sessao && this.linhaMorreu(recebidos, Date.now())) {
+            this.encerrar();
+            return;
+          }
 
           // O que o navegador mediu sobre o caminho do som, dito sem rodeio:
           // se NADA chegou ou NADA saiu depois de uns segundos de conversa, o
@@ -644,6 +659,21 @@ export class Webphone implements Telefone {
         })
         .catch(() => undefined);
     }, INTERVALO_DA_QUALIDADE_MS);
+  }
+
+  /**
+   * A linha morreu? Verdadeiro quando já chegou áudio nesta chamada e o contador de
+   * pacotes recebidos não anda há `SEM_AUDIO_PARA_ENCERRAR_MS`. Não vale para chamada em
+   * espera nossa (o outro lado pode parar de mandar) nem antes de o primeiro pacote chegar
+   * — aí o problema é de caminho de áudio, e o painel já o diz sem derrubar a ligação.
+   */
+  private linhaMorreu(pacotes: number, agora: number): boolean {
+    const c = this.ultimoContador;
+    if (pacotes <= 0 || this.estado.chamada?.emEspera || !c || pacotes !== c.pacotes) {
+      this.ultimoContador = pacotes > 0 ? { pacotes, desde: agora } : null;
+      return false;
+    }
+    return agora - c.desde >= SEM_AUDIO_PARA_ENCERRAR_MS;
   }
 
   private pararMedicao(): void {

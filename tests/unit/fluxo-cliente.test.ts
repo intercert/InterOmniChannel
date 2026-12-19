@@ -111,6 +111,27 @@ describe("a situação da ligação", () => {
     });
     expect(s).toMatchObject({ estado: "encerrada", atendida: true, falou_s: 111, encerrada_em: "2026-11-04T13:02:00.000Z" });
   });
+  it("o horário de término já é o fim, mesmo com `active` ainda verdadeiro (cliente desligou e a central não virou a chave)", () => {
+    const s = situacaoDaLigacao({
+      ...base,
+      status: "ONCALL",
+      active: true,
+      datetime_answer: "2026-11-04T13:00:09.000Z",
+      datetime_end: "2026-11-04T13:01:00.000Z",
+    });
+    expect(s).toMatchObject({ estado: "encerrada", atendida: true, encerrada_em: "2026-11-04T13:01:00.000Z" });
+  });
+  it.each(["HANGUP", "ended", "Completed"])("o status %s é o fim da ligação", (status) => {
+    expect(situacaoDaLigacao({ ...base, status, datetime_answer: "2026-11-04T13:00:09.000Z" })).toMatchObject({
+      estado: "encerrada",
+      atendida: true,
+    });
+  });
+  it("ligação viva (sem término, ativa) segue em andamento", () => {
+    expect(
+      situacaoDaLigacao({ ...base, status: "ONCALL", active: true, datetime_answer: "2026-11-04T13:00:09.000Z", datetime_end: null }),
+    ).toMatchObject({ estado: "em_andamento" });
+  });
   it("encerrada sem atendimento não é atendida", () => {
     expect(situacaoDaLigacao({ ...base, status: "DIALING", active: false })).toMatchObject({ estado: "encerrada", atendida: false });
   });
