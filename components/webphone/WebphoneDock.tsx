@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { useWebphone } from "@/components/webphone/contexto";
+import { useArrastar } from "@/components/webphone/useArrastar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/hooks/i18n/useT";
@@ -129,6 +130,7 @@ export function WebphoneDock() {
   const [digitado, setDigitado] = useState("");
   const [tecladoNaChamada, setTecladoNaChamada] = useState(false);
   const toque = useRef<Toque | null>(null);
+  const arrasto = useArrastar();
 
   const { chamada, fechamento, registro } = wp;
   const tocando = chamada?.direcao === "entrada" && chamada.estado === "tocando";
@@ -502,10 +504,25 @@ export function WebphoneDock() {
 
   // ── em repouso: o FAB e, aberto, o teclado de discagem ────────────────────
   // Flutua por cima do conteúdo e NÃO reserva rodapé (não passa por `CaixaFixa`).
+  //
+  // O botão pode ser arrastado (segurar e mover). O contêiner tem o tamanho do botão
+  // e o discador abre FORA dele (`absolute`), para o lado onde houver espaço: o
+  // botão nunca se mexe por causa do painel.
+  const { x, y } = arrasto.posicao ?? { x: null, y: null };
+  const abreParaBaixo = y !== null && y < 400;
+  const abreParaADireita = x !== null && x < 300;
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2">
+    <div
+      className={`fixed z-50 size-12 ${arrasto.posicao ? "" : "bottom-4 right-4"}`}
+      style={arrasto.posicao ? { left: arrasto.posicao.x, top: arrasto.posicao.y } : undefined}
+      data-testid="webphone-botao"
+    >
       {aberto ? (
-        <div className="flex w-72 flex-col gap-3 rounded-lg border bg-background p-3 shadow-lg">
+        <div
+          className={`absolute flex w-72 flex-col gap-3 rounded-lg border bg-background p-3 shadow-lg ${
+            abreParaBaixo ? "top-full mt-2" : "bottom-full mb-2"
+          } ${abreParaADireita ? "left-0" : "right-0"}`}
+        >
           <Input
             inputMode="tel"
             autoComplete="off"
@@ -546,11 +563,15 @@ export function WebphoneDock() {
       <Button
         variant="outline"
         size="icon"
-        className="relative h-12 w-12 rounded-full bg-background shadow-lg lg:h-12 lg:w-12"
+        className={`relative h-12 w-12 touch-none select-none rounded-full bg-background shadow-lg lg:h-12 lg:w-12 ${
+          arrasto.arrastando ? "cursor-grabbing" : "cursor-grab"
+        }`}
         aria-expanded={aberto}
         aria-label={t("Abrir o telefone")}
-        title={rotuloDoRegistro}
+        title={`${rotuloDoRegistro} · ${t("Segure e arraste para mover")}`}
         onClick={() => setAberto((v) => !v)}
+        onDoubleClick={arrasto.voltarAoCanto}
+        {...arrasto.alca}
       >
         <Phone size={20} weight="bold" aria-hidden />
         <span
