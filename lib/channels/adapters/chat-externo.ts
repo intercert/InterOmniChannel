@@ -277,7 +277,7 @@ export const chatExternoAdapter: ChannelAdapter = {
         name: envelope.authorName ?? null,
       },
       // A URL é a assinada do Storage (vale 10 min): o Chat a baixa na hora e guarda a cópia dele. Só entra o campo
-      // quando há anexo — mensagem de texto segue idêntica ao que sempre foi. O que o Chat não aceita (áudio, vídeo)
+      // quando há anexo — mensagem de texto segue idêntica ao que sempre foi. O que o Chat não aceita (vídeo)
       // ele mostra como anexo indisponível, sem derrubar a mensagem.
       ...(envelope.media
         ? {
